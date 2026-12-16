@@ -31,13 +31,13 @@ label{display:block;margin:6px 0}.row{display:flex;gap:6px;flex-wrap:wrap;align-
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const C=n=>'₡'+Math.round(n||0).toLocaleString('es-CR'),today=()=>new Date().toLocaleDateString('en-CA'),sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
-let db,dl,P=[],O=[],G=[],view='Panel',from=today().slice(0,8)+'01',to=today(),q='',lines=[],ready={};
+let db,dl,P=[],O=[],G=[],view='Estadísticas',from=today().slice(0,8)+'01',to=today(),q='',lines=[],ready={};
 const say=t=>{$('#msg').textContent=t;setTimeout(()=>$('#msg').textContent='',4000)};
 const prod=id=>P.find(p=>p.id===id)||{nombre:id};
-const counts=o=>o.estado!=='Anulado'&&!(o.tipo==='compra'&&o.estado!=='Recibida');
+const counts=o=>o.estado!=='Anulado'&&o.estado!=='Cotizado'&&!(o.tipo==='compra'&&o.estado!=='Recibida');
 const delta=(o,l)=>o.tipo==='venta'?-l.cant:l.cant;
 const stock=id=>sum(O.filter(counts),o=>sum(o.lineas.filter(l=>l.id===id),l=>delta(o,l)));
-const total=o=>sum(o.lineas,l=>l.cant*l.precio)-(o.desc||0)+(o.envio||0);
+const total=o=>o.tipo==='encargo'?o.total:sum(o.lineas,l=>l.cant*l.precio)-(o.desc||0)+(o.envio||0);
 const inR=x=>x.fecha>=from&&x.fecha<=to;
 const table=(h,r)=>r.length?`<div class="w"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(c=>`<tr>${c.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p>Todavía no hay registros.</p>';
 const btn=(t,a,id='')=>`<button class="s" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
@@ -45,23 +45,33 @@ const kpi=a=>`<div class="k">${a.map(([t,v])=>`<div>${t}<span class="n">${v}</sp
 const bars=o=>{const e=Object.entries(o),m=Math.max(1,...e.map(x=>x[1]));return table(['','Monto',''],e.map(([k,v])=>[esc(k),C(v),`<div class="bar" style="width:${v/m*200}px"></div>`]))};
 const group=(a,k,v)=>a.reduce((o,x)=>(o[k(x)]=(o[k(x)]||0)+v(x),o),{});
 
+const gan=o=>o.tipo==='encargo'?(o.flete===''||o.ent===''?null:o.total-o.prodC-o.flete-o.ent):total(o)-sum(o.lineas,l=>l.cant*l.costo);
 const V={
-Panel(){const s=O.filter(o=>o.tipo==='venta'&&counts(o)),r=s.filter(inR),ls=r.flatMap(o=>o.lineas);
-const rev=sum(r,total),cost=sum(ls,l=>l.cant*l.costo),gast=sum(G.filter(inR),g=>g.monto),act=P.filter(p=>p.estado!=='Descontinuado');
-const low=act.filter(p=>stock(p.id)<=p.min),sold=group(ls,l=>l.id,l=>l.cant);
-return `<div class="row">Desde <input type="date" id="from" value="${from}" style="width:auto">hasta <input type="date" id="to" value="${to}" style="width:auto"></div>`+
-kpi([['Ventas de hoy',C(sum(s.filter(o=>o.fecha===today()),total))],['Ventas del período',C(rev)],['Cobrado',C(sum(r.filter(o=>o.pago==='Pagado'),total))],['Costo vendido',C(cost)],['Ganancia bruta',C(rev-cost)],['Gastos',C(gast)],['Ganancia neta estimada',C(rev-cost-gast)],['Inventario a costo',C(sum(P,p=>stock(p.id)*p.costo))],['Inventario a venta',C(sum(P,p=>stock(p.id)*p.precio))],['Productos / unidades',P.length+' / '+sum(P,p=>stock(p.id))],['Pedidos pendientes',s.filter(o=>!['Entregado'].includes(o.estado)).length]])+
-'<h2>Ventas por día</h2>'+bars(group([...r].sort((a,b)=>a.fecha.localeCompare(b.fecha)),o=>o.fecha,total))+
-'<h2>Ventas por categoría (sin envío)</h2>'+bars(group(ls,l=>prod(l.id).cat||'Sin categoría',l=>l.cant*l.precio))+
-'<h2>Más vendidos</h2>'+table(['Producto','Unidades'],Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([i,n])=>[esc(prod(i).nombre),n]))+
-'<h2>Por reponer</h2>'+table(['Producto','Quedan','Mínimo'],low.map(p=>[esc(p.nombre),stock(p.id),p.min]))},
+'Estadísticas'(){const all=O.filter(o=>(o.tipo==='venta'||o.tipo==='encargo')&&counts(o)),R=all.filter(inR),vs=R.filter(o=>o.tipo==='venta'),es=R.filter(o=>o.tipo==='encargo'),ls=vs.flatMap(o=>o.lineas);
+const ing=sum(R,total),g=sum(R,o=>gan(o)||0),gast=sum(G.filter(inR),x=>x.monto),inc=es.filter(o=>gan(o)===null).length,sold=group(ls,l=>l.id,l=>l.cant);
+const res=(k)=>table(['','Pedidos','Vendido','Ganancia'],Object.entries(R.reduce((a,o)=>{(a[k(o)]||=[]).push(o);return a},{})).sort().map(([n,a])=>[esc(n),a.length,C(sum(a,total)),C(sum(a,o=>gan(o)||0))]));
+return `<div class="row">${btn('Este mes','per','m')}${btn('Este año','per','a')}${btn('Todo','per','t')} Desde <input type="date" id="from" value="${from}" style="width:auto">hasta <input type="date" id="to" value="${to}" style="width:auto"></div>`+
+'<h2>Dinero del período</h2>'+kpi([['Total vendido',C(ing)],['Ya cobrado',C(sum(R.filter(o=>o.pago==='Pagado'),total))],['Por cobrar',C(sum(R.filter(o=>o.pago==='Pendiente'||o.pago==='Parcial'),total))],['Ganancia antes de gastos',C(g)],['Gastos',C(gast)],['Ganancia neta',C(g-gast)],['Pedido promedio',C(R.length?ing/R.length:0)]])+
+(inc?`<p><span class="tag">${inc} pedido(s) sin costos completos</span> No suman a la ganancia. Completalos en Pedidos.</p>`:'')+
+'<h2>Por mes</h2>'+res(o=>o.fecha.slice(0,7))+
+'<h2>Por origen</h2>'+res(o=>o.tipo==='encargo'?o.plat:'Inventario propio')+
+'<h2>Encargos por zona</h2>'+bars(group(es,o=>o.zona,total))+
+'<h2>Productos propios más vendidos</h2>'+table(['Producto','Unidades'],Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([i,n])=>[esc(prod(i).nombre),n]))+
+'<h2>Inventario hoy</h2>'+kpi([['Unidades',sum(P,p=>stock(p.id))],['Valor a costo',C(sum(P,p=>stock(p.id)*p.costo))],['Valor a venta',C(sum(P,p=>stock(p.id)*p.precio))]])+
+table(['Por reponer','Quedan','Mínimo'],P.filter(p=>p.estado!=='Descontinuado'&&stock(p.id)<=p.min).map(p=>[esc(p.nombre),stock(p.id),p.min]))},
+Pedidos(){return `<div class="row">${btn('Nuevo pedido','enc')}</div><p>Temu: ₡2.500 por pedido. Amazon, SHEIN y AliExpress: $8,99 por libra. Entrega: ₡5.000 en GAM y ₡6.900 fuera.</p>`+
+table(['Pedido','Cliente','Detalle','Total a cobrar','Ganancia','Estado',''],O.filter(o=>o.tipo==='encargo').sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(o=>{const an=o.estado==='Anulado',x=gan(o);
+const msg=`¡Hola ${o.cliente}! Tu pedido ${o.id} de Q! Outlet (${o.plat}): ${o.detalle}\nProducto: ${C(o.prodC)}\n${o.plat==='Temu'?'Cargo por pedido':'Peso ('+o.peso+' lb)'}: ${C(o.cargo)}\nEnvío a la casa: ${C(o.envio)}${o.extra?'\nOtros cargos: '+C(o.extra):''}\nTotal: ${C(o.total)}\nEl precio del producto puede variar de un dispositivo a otro.`;
+return [esc(o.id)+'<br><small>'+esc(o.fecha)+'</small>',esc(o.cliente)+'<br><small>'+esc(o.tel)+'</small>',esc(o.plat)+': '+esc(o.detalle),`<span class="tag">${C(o.total)}</span>`,x===null?'Faltan costos':C(x),
+an?'Anulado':sel(['Cotizado','Confirmado','Comprado','En camino','En bodega','Entregado'],o.estado,['estado',o.id])+sel(['Pendiente','Parcial','Pagado','Reembolsado'],o.pago,['pago',o.id]),
+an?btn('Eliminar','delOp',o.id):`<a target="_blank" rel="noopener" style="color:inherit" href="https://wa.me/506${String(o.tel).replace(/\D/g,'').slice(-8)}?text=${encodeURIComponent(msg)}">WhatsApp</a> `+btn('Editar','enc',o.id)+btn('Anular','anular',o.id)]}))},
 Inventario(){const l=P.filter(p=>[p.id,p.nombre,p.marca,p.cat].join(' ').toLowerCase().includes(q.toLowerCase()));
 return `<div class="row">${btn('Nuevo producto','prod')}${btn('Exportar CSV','csvP')}<input id="q" placeholder="Buscar código, nombre, marca o categoría; Enter" value="${esc(q)}"></div>`+
 table(['Foto','Código','Producto','Precio','Stock',''],l.map(p=>[p.foto?.startsWith('data:image/')?`<img alt="" src="${esc(p.foto)}">`:'',esc(p.id),esc(p.nombre)+'<br><small>'+esc(p.marca)+' '+esc(p.cat)+' · '+esc(p.estado)+'</small>',`<span class="tag">${C(p.precio)}</span><br><small>margen ${p.precio?Math.round((p.precio-p.costo)/p.precio*100):0} %</small>`,stock(p.id)+(stock(p.id)<=0?' (agotado)':stock(p.id)<=p.min?' (bajo)':''),btn('Editar','prod',p.id)+btn('Ajustar','ajuste',p.id)+btn('Historial','hist',p.id)+btn('Eliminar','delProd',p.id)]))},
 Ventas(){return `<div class="row">${btn('Registrar venta','venta')}${btn('Exportar CSV','csvV')}</div>`+ops('venta')},
 Compras(){return `<div class="row">${btn('Registrar compra','compra')}</div>`+ops('compra')},
 Gastos(){return `<div class="row">${btn('Registrar gasto','gasto')}</div>`+table(['Fecha','Categoría','Descripción','Monto',''],G.map(g=>[esc(g.fecha),esc(g.cat),esc(g.desc),C(g.monto),btn('Eliminar','delGasto',g.id)]))},
-Clientes(){const c={};O.filter(o=>o.tipo==='venta'&&counts(o)&&o.tel).forEach(o=>{const x=c[o.tel]||={n:o.cliente,p:0,t:0,u:''};x.p++;x.t+=total(o);if(o.fecha>x.u)x.u=o.fecha});
+Clientes(){const c={};O.filter(o=>o.tipo!=='compra'&&o.tipo!=='ajuste'&&counts(o)&&o.tel).forEach(o=>{const x=c[o.tel]||={n:o.cliente,p:0,t:0,u:''};x.p++;x.t+=total(o);if(o.fecha>x.u)x.u=o.fecha});
 return table(['Cliente','Teléfono','Pedidos','Total','Última compra',''],Object.entries(c).map(([t,x])=>[esc(x.n),esc(t),x.p+(x.p>1?' (recurrente)':''),C(x.t),x.u,btn('Eliminar','delCli',t)]))}};
 const sel=(a,v,d)=>`<select data-s="${d[0]}" data-id="${esc(d[1])}">${a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;
 function ops(t){return table(['Número','Fecha',t==='venta'?'Cliente':'Proveedor','Detalle','Total','Estado',''],O.filter(o=>o.tipo===t).sort((a,b)=>b.ts-a.ts).map(o=>{const an=o.estado==='Anulado';
@@ -93,10 +103,16 @@ lines.push({id:p.id,cant:c,precio:u,costo:v?p.costo:u});$('#ls').innerHTML=lines
 const setCost=o=>Promise.all(o.lineas.map(l=>db.doc('productos/'+l.id).update({costo:l.costo})));
 const csv=(name,rows)=>{if(!dl)return say('Descarga no disponible.');dl.save({filename:name,data:'\ufeff'+rows.map(r=>r.map(x=>{x=String(x??'');if(/^[=+\-@]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}).join(',')).join('\n')}).catch(()=>say('Descarga cancelada.'))};
 const A={
+per(k){const t=today();from=k==='m'?t.slice(0,8)+'01':k==='a'?t.slice(0,4)+'-01-01':'2000-01-01';to=t;render()},
+enc(id){const o=id?O.find(x=>x.id===id):{plat:'Temu',moneda:'Colones',tc:445,cant:1,zona:'GAM',peso:0,extra:0,flete:'',ent:''},dec='type="number" min="0" step="any"';
+const calc=d=>{const tc=+d.tc,prodC=Math.round(d.precio*d.cant*(d.moneda==='Dólares'?tc:1)),cargo=d.plat==='Temu'?2500:Math.round(d.peso*8.99*tc),envio=d.zona==='GAM'?5000:6900,extra=+d.extra||0;return{prodC,cargo,envio,extra,total:prodC+cargo+envio+extra}};
+open(id?'Editar pedido':'Nuevo pedido',F('cliente','Cliente',o.cliente)+F('tel','Teléfono',o.tel,'required pattern="[0-9 +-]{8,}"')+F('dir','Dirección',o.dir,'')+S('plat','Plataforma',['Temu','Amazon','SHEIN','AliExpress'],o.plat)+F('detalle','Producto (nombre, talla, color o enlace)',o.detalle)+F('cant','Cantidad',o.cant,'type="number" min="1" step="1" required')+S('moneda','Moneda del precio',['Colones','Dólares'],o.moneda)+F('precio','Precio costo por unidad',o.precio,dec+' required')+F('tc','Tipo de cambio ₡ por $',o.tc,dec+' required')+F('peso','Peso total en libras (no aplica a Temu)',o.peso,dec)+S('zona','Zona de entrega',['GAM','Fuera de GAM'],o.zona)+F('extra','Otros cargos al cliente ₡',o.extra,dec)+F('flete','Lo que NOS cuesta el flete e impuestos ₡',o.flete,dec)+F('ent','Lo que NOS cuesta la entrega ₡',o.ent,dec)+'<p id="pv" class="tag"></p>',
+async d=>{const num=v=>v===''?'':+v;await db.doc('ops/'+(id||newId('QP'))).set({estado:'Cotizado',pago:'Pendiente',fecha:today(),...o,...d,...calc(d),id:id||'',tipo:'encargo',lineas:[],flete:num(d.flete),ent:num(d.ent),ts:Date.now()})});
+const f=$('#dlg form'),pv=()=>{const c=calc(Object.fromEntries(new FormData(f)));$('#pv').textContent=`Producto ${C(c.prodC)} + cargo ${C(c.cargo)} + envío ${C(c.envio)} + otros ${C(c.extra)} = ${C(c.total)}`};f.oninput=pv;pv()},
 async delProd(id){const usa=O.filter(o=>o.lineas.some(l=>l.id===id));if(usa.some(o=>o.tipo!=='ajuste'))return say('Tiene ventas o compras. Anulalas y eliminalas primero, o marcá el producto como Descontinuado.');for(const o of usa)await db.doc('ops/'+o.id).delete();await db.doc('productos/'+id).delete();say('Producto eliminado')},
 async delOp(id){await db.doc('ops/'+id).delete();say('Registro eliminado')},
 async delGasto(id){await db.doc('gastos/'+id).delete();say('Gasto eliminado')},
-async delCli(tel){for(const o of O.filter(o=>o.tipo==='venta'&&o.tel===tel))await db.doc('ops/'+o.id).update({cliente:'Cliente eliminado',tel:'',correo:'',dir:'',nota:''});say('Datos del cliente eliminados')},
+async delCli(tel){for(const o of O.filter(o=>o.tel===tel))await db.doc('ops/'+o.id).update({cliente:'Cliente eliminado',tel:'',correo:'',dir:'',nota:''});say('Datos del cliente eliminados')},
 venta:()=>trade('venta'),compra:()=>trade('compra'),
 prod(id){const p=id?prod(id):{estado:'Activo',min:2};
 open(id?'Editar '+esc(id):'Nuevo producto',F('nombre','Nombre',p.nombre)+F('marca','Marca',p.marca,'')+F('cat','Categoría',p.cat)+F('desc','Descripción',p.desc,'')+F('prov','Proveedor y referencia',p.prov,'')+F('barras','Código de barras',p.barras,'')+F('ubic','Ubicación física',p.ubic,'')+F('costo','Costo ₡',p.costo,num)+F('precio','Precio de venta ₡',p.precio,num)+F('promo','Precio promocional ₡ (opcional)',p.promo||'','type="number" min="0"')+F('min','Stock mínimo',p.min,num)+(id?'':F('ini','Cantidad inicial',0,num))+S('estado','Estado',['Activo','Inactivo','Descontinuado'],p.estado)+'<label>Fotografía<input type="file" id="foto" accept="image/*"></label>',
