@@ -83,8 +83,16 @@ if(ready.productos&&ready.ops&&ready.gastos)$('#main').innerHTML=`<h2>${view}</h
 
 const F=(n,t,v='',x='required')=>`<label>${t}<input name="${n}" value="${esc(v)}" ${x}></label>`,num='type="number" min="0" step="1" required';
 const S=(n,t,a,v)=>`<label>${t}<select name="${n}">${a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select></label>`;
+const CATS=['Tecnología y accesorios','Hogar','Moda y accesorios','Cuidado personal','Papelería y oficina','Novedades'];
+function sugerir(f){const uni=a=>[...new Set(a.filter(Boolean))].sort();
+const cli=O.filter(o=>o.tipo==='venta'||o.tipo==='encargo').sort((a,b)=>b.ts-a.ts),esCli=!!f.elements.tel;
+const L={cat:uni([...CATS,...P.map(p=>p.cat),...(f.elements.marca?[]:G.map(g=>g.cat))]),marca:uni(P.map(p=>p.marca)),prov:uni(P.map(p=>p.prov)),ubic:uni(P.map(p=>p.ubic)),
+cliente:uni(esCli?cli.map(o=>o.cliente).filter(n=>n!=='Cliente eliminado'):[...O.filter(o=>o.tipo==='compra').map(o=>o.cliente),...P.map(p=>p.prov)]),
+detalle:uni(O.map(o=>o.detalle)),desc:f.elements.monto?uni(G.map(g=>g.desc)):[]};
+for(const[n,v]of Object.entries(L)){const i=f.elements[n];if(!i||i.tagName!=='INPUT'||!v.length)continue;i.setAttribute('list','dl-'+n);i.autocomplete='off';f.insertAdjacentHTML('beforeend',`<datalist id="dl-${n}">${v.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`)}
+if(esCli)f.addEventListener('change',e=>{if(e.target.name!=='cliente')return;const c=cli.find(o=>o.cliente===e.target.value);if(c)for(const k of['tel','correo','dir'])if(f.elements[k]&&!f.elements[k].value)f.elements[k].value=c[k]||''})}
 function open(title,body,save){const d=$('#dlg');d.innerHTML=`<h2>${title}</h2><form>${body}<div class="row">${save?'<button>Guardar</button>':''}<button type="button" class="s" id="x">Cerrar</button></div></form>`;d.showModal();$('#x').onclick=()=>d.close();
-const f=d.querySelector('form');f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;try{if(await save(Object.fromEntries(new FormData(f)),f)!==false){d.close();say('Guardado')}}catch(err){say('No se guardó: '+err.message)}b.disabled=false}}
+const f=d.querySelector('form');sugerir(f);f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;try{if(await save(Object.fromEntries(new FormData(f)),f)!==false){d.close();say('Guardado')}}catch(err){say('No se guardó: '+err.message)}b.disabled=false}}
 const newId=p=>p+'-'+today().replace(/-/g,'').slice(2)+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
 const put=o=>db.doc('ops/'+o.id).set({...o,ts:Date.now()});
 const shrink=file=>createImageBitmap(file).then(i=>{const c=document.createElement('canvas'),k=Math.min(1,360/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.7)});
