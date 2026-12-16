@@ -57,17 +57,17 @@ kpi([['Ventas de hoy',C(sum(s.filter(o=>o.fecha===today()),total))],['Ventas del
 '<h2>Por reponer</h2>'+table(['Producto','Quedan','Mínimo'],low.map(p=>[esc(p.nombre),stock(p.id),p.min]))},
 Inventario(){const l=P.filter(p=>[p.id,p.nombre,p.marca,p.cat].join(' ').toLowerCase().includes(q.toLowerCase()));
 return `<div class="row">${btn('Nuevo producto','prod')}${btn('Exportar CSV','csvP')}<input id="q" placeholder="Buscar código, nombre, marca o categoría; Enter" value="${esc(q)}"></div>`+
-table(['Foto','Código','Producto','Precio','Stock',''],l.map(p=>[p.foto?.startsWith('data:image/')?`<img alt="" src="${esc(p.foto)}">`:'',esc(p.id),esc(p.nombre)+'<br><small>'+esc(p.marca)+' '+esc(p.cat)+' · '+esc(p.estado)+'</small>',`<span class="tag">${C(p.precio)}</span><br><small>margen ${p.precio?Math.round((p.precio-p.costo)/p.precio*100):0} %</small>`,stock(p.id)+(stock(p.id)<=0?' (agotado)':stock(p.id)<=p.min?' (bajo)':''),btn('Editar','prod',p.id)+btn('Ajustar','ajuste',p.id)+btn('Historial','hist',p.id)]))},
+table(['Foto','Código','Producto','Precio','Stock',''],l.map(p=>[p.foto?.startsWith('data:image/')?`<img alt="" src="${esc(p.foto)}">`:'',esc(p.id),esc(p.nombre)+'<br><small>'+esc(p.marca)+' '+esc(p.cat)+' · '+esc(p.estado)+'</small>',`<span class="tag">${C(p.precio)}</span><br><small>margen ${p.precio?Math.round((p.precio-p.costo)/p.precio*100):0} %</small>`,stock(p.id)+(stock(p.id)<=0?' (agotado)':stock(p.id)<=p.min?' (bajo)':''),btn('Editar','prod',p.id)+btn('Ajustar','ajuste',p.id)+btn('Historial','hist',p.id)+btn('Eliminar','delProd',p.id)]))},
 Ventas(){return `<div class="row">${btn('Registrar venta','venta')}${btn('Exportar CSV','csvV')}</div>`+ops('venta')},
 Compras(){return `<div class="row">${btn('Registrar compra','compra')}</div>`+ops('compra')},
-Gastos(){return `<div class="row">${btn('Registrar gasto','gasto')}</div>`+table(['Fecha','Categoría','Descripción','Monto'],G.map(g=>[esc(g.fecha),esc(g.cat),esc(g.desc),C(g.monto)]))},
-Clientes(){const c={};O.filter(o=>o.tipo==='venta'&&counts(o)).forEach(o=>{const x=c[o.tel]||={n:o.cliente,p:0,t:0,u:''};x.p++;x.t+=total(o);if(o.fecha>x.u)x.u=o.fecha});
-return table(['Cliente','Teléfono','Pedidos','Total','Última compra'],Object.entries(c).map(([t,x])=>[esc(x.n),esc(t),x.p+(x.p>1?' (recurrente)':''),C(x.t),x.u]))}};
+Gastos(){return `<div class="row">${btn('Registrar gasto','gasto')}</div>`+table(['Fecha','Categoría','Descripción','Monto',''],G.map(g=>[esc(g.fecha),esc(g.cat),esc(g.desc),C(g.monto),btn('Eliminar','delGasto',g.id)]))},
+Clientes(){const c={};O.filter(o=>o.tipo==='venta'&&counts(o)&&o.tel).forEach(o=>{const x=c[o.tel]||={n:o.cliente,p:0,t:0,u:''};x.p++;x.t+=total(o);if(o.fecha>x.u)x.u=o.fecha});
+return table(['Cliente','Teléfono','Pedidos','Total','Última compra',''],Object.entries(c).map(([t,x])=>[esc(x.n),esc(t),x.p+(x.p>1?' (recurrente)':''),C(x.t),x.u,btn('Eliminar','delCli',t)]))}};
 const sel=(a,v,d)=>`<select data-s="${d[0]}" data-id="${esc(d[1])}">${a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;
 function ops(t){return table(['Número','Fecha',t==='venta'?'Cliente':'Proveedor','Detalle','Total','Estado',''],O.filter(o=>o.tipo===t).sort((a,b)=>b.ts-a.ts).map(o=>{const an=o.estado==='Anulado';
 return [esc(o.id),esc(o.fecha),esc(o.cliente),o.lineas.map(l=>l.cant+' × '+esc(prod(l.id).nombre)).join('<br>'),C(total(o)),
 an?'Anulado':t==='venta'?sel(['Pendiente','Confirmado','En preparación','Empacado','Enviado','Entregado'],o.estado,['estado',o.id])+sel(['Pendiente','Parcial','Pagado','Reembolsado'],o.pago,['pago',o.id]):esc(o.estado),
-an?'':(t==='venta'?`<a target="_blank" rel="noopener" style="color:inherit" href="https://wa.me/506${String(o.tel).replace(/\D/g,'').slice(-8)}?text=${encodeURIComponent(`¡Hola ${o.cliente}! Tu pedido ${o.id} de Q! Outlet (${C(total(o))}) está: ${o.estado}.`)}">Abrir WhatsApp</a> `:o.estado==='Pendiente'?btn('Marcar recibida','recibir',o.id):'')+btn('Anular','anular',o.id)]}))}
+an?btn('Eliminar','delOp',o.id):(t==='venta'?`<a target="_blank" rel="noopener" style="color:inherit" href="https://wa.me/506${String(o.tel).replace(/\D/g,'').slice(-8)}?text=${encodeURIComponent(`¡Hola ${o.cliente}! Tu pedido ${o.id} de Q! Outlet (${C(total(o))}) está: ${o.estado}.`)}">Abrir WhatsApp</a> `:o.estado==='Pendiente'?btn('Marcar recibida','recibir',o.id):'')+btn('Anular','anular',o.id)]}))}
 function render(){if(!db)return;$('#nav').innerHTML='<h1>Q! Manager</h1>'+Object.keys(V).map(k=>`<button class="${k===view?'on':''}" data-v="${k}">${k}</button>`).join('')+'<small>¡Qué precios, qué ahorro!</small>';
 if(ready.productos&&ready.ops&&ready.gastos)$('#main').innerHTML=`<h2>${view}</h2>`+V[view]()}
 
@@ -93,6 +93,10 @@ lines.push({id:p.id,cant:c,precio:u,costo:v?p.costo:u});$('#ls').innerHTML=lines
 const setCost=o=>Promise.all(o.lineas.map(l=>db.doc('productos/'+l.id).update({costo:l.costo})));
 const csv=(name,rows)=>{if(!dl)return say('Descarga no disponible.');dl.save({filename:name,data:'\ufeff'+rows.map(r=>r.map(x=>{x=String(x??'');if(/^[=+\-@]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}).join(',')).join('\n')}).catch(()=>say('Descarga cancelada.'))};
 const A={
+async delProd(id){const usa=O.filter(o=>o.lineas.some(l=>l.id===id));if(usa.some(o=>o.tipo!=='ajuste'))return say('Tiene ventas o compras. Anulalas y eliminalas primero, o marcá el producto como Descontinuado.');for(const o of usa)await db.doc('ops/'+o.id).delete();await db.doc('productos/'+id).delete();say('Producto eliminado')},
+async delOp(id){await db.doc('ops/'+id).delete();say('Registro eliminado')},
+async delGasto(id){await db.doc('gastos/'+id).delete();say('Gasto eliminado')},
+async delCli(tel){for(const o of O.filter(o=>o.tipo==='venta'&&o.tel===tel))await db.doc('ops/'+o.id).update({cliente:'Cliente eliminado',tel:'',correo:'',dir:'',nota:''});say('Datos del cliente eliminados')},
 venta:()=>trade('venta'),compra:()=>trade('compra'),
 prod(id){const p=id?prod(id):{estado:'Activo',min:2};
 open(id?'Editar '+esc(id):'Nuevo producto',F('nombre','Nombre',p.nombre)+F('marca','Marca',p.marca,'')+F('cat','Categoría',p.cat)+F('desc','Descripción',p.desc,'')+F('prov','Proveedor y referencia',p.prov,'')+F('barras','Código de barras',p.barras,'')+F('ubic','Ubicación física',p.ubic,'')+F('costo','Costo ₡',p.costo,num)+F('precio','Precio de venta ₡',p.precio,num)+F('promo','Precio promocional ₡ (opcional)',p.promo||'','type="number" min="0"')+F('min','Stock mínimo',p.min,num)+(id?'':F('ini','Cantidad inicial',0,num))+S('estado','Estado',['Activo','Inactivo','Descontinuado'],p.estado)+'<label>Fotografía<input type="file" id="foto" accept="image/*"></label>',
@@ -109,8 +113,8 @@ async anular(id){const o=O.find(x=>x.id===id);if(o.tipo==='compra'&&counts(o)&&o
 csvP:()=>csv('inventario-q-outlet.csv',[['Código','Producto','Marca','Categoría','Costo','Precio','Stock'],...P.map(p=>[p.id,p.nombre,p.marca,p.cat,p.costo,p.precio,stock(p.id)])]),
 csvV:()=>csv('ventas-q-outlet.csv',[['Pedido','Fecha','Cliente','Teléfono','Total','Estado','Pago'],...O.filter(o=>o.tipo==='venta').map(o=>[o.id,o.fecha,o.cliente,o.tel,total(o),o.estado,o.pago])])};
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v){view=b.dataset.v;return render()}const a=b.dataset.a;if(!a)return;
-if((a==='anular'||a==='recibir')&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmar';return}
-try{await A[a](b.dataset.id)}catch(err){say('No se pudo completar. Revisá tu permiso y la conexión.')}});
+if((a==='anular'||a==='recibir'||a.startsWith('del'))&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmar';return}
+try{await A[a](b.dataset.id)}catch(err){say('No se pudo completar: '+err.message)}});
 document.addEventListener('change',async e=>{const t=e.target;if(t.id==='from'){from=t.value;render()}else if(t.id==='to'){to=t.value;render()}else if(t.id==='q'){q=t.value;render()}else if(t.dataset.s){try{await db.doc('ops/'+t.dataset.id).update({[t.dataset.s]:t.value,['cambio_'+Date.now()]:t.dataset.s+': '+t.value})}catch(x){say('No se guardó el cambio.');render()}}});
 const cfg=window.QCFG,sb=supabase.createClient(cfg.url,cfg.key),subs={};
 const ok=r=>{if(r.error)throw r.error;return r.data};
@@ -119,6 +123,7 @@ const refresh=()=>Promise.all(Object.keys(subs).map(load)).catch(()=>say('No se 
 const adapter={collection:n=>({onSnapshot:f=>{subs[n]=f}}),doc:path=>{const[coll,id]=path.split('/');return{
 get:async()=>({exists:!!ok(await sb.from('docs').select('id').match({coll,id})).length}),
 set:async data=>{ok(await sb.from('docs').upsert({coll,id,data}));await refresh()},
+delete:async()=>{const d=ok(await sb.from('docs').delete().match({coll,id}).select('id'));if(!d.length)throw new Error('Solo el administrador puede eliminar.');await refresh()},
 update:async p=>{ok(await sb.rpc('merge_doc',{c:coll,i:id,patch:p}));await refresh()}}}};
 dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download=filename;a.click()}};
 function login(){$('#nav').innerHTML='<h1>Q! Manager</h1>';$('#main').innerHTML='<h2>Iniciar sesión</h2><form id="lg" style="max-width:320px"><label>Correo<input name="email" type="email" required></label><label>Contraseña<input name="password" type="password" required></label><button>Entrar</button></form>';
